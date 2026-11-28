@@ -125,6 +125,20 @@
         </div>
       </div>
 
+      <!-- Статистика анонимных прохождений (хранится локально в браузере) -->
+      <div class="card">
+        <div class="meta-row">
+          <div>
+            <h3>Статистика прохождений</h3>
+            <p class="muted">Анонимный журнал попыток в этом браузере (для кросс-девайс статистики можно подключить облачный счётчик).</p>
+          </div>
+          <button type="button" id="btn-clear-stats" class="btn btn-secondary btn-sm">Очистить статистику</button>
+        </div>
+        <div class="stats-row" id="admin-subject-stats"></div>
+        <h4 style="margin: 14px 0 8px;">Недавние прохождения</h4>
+        <div id="admin-recent-logs" class="editor-list"></div>
+      </div>
+
       <!-- Генерация через нейросеть (ключ вводится только вручную из localStorage, в коде его нет) -->
       <div class="card">
         <h3>Генерация вопросов через Gemini API</h3>

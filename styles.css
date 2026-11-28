@@ -449,3 +449,26 @@ body.dark .progress-wrap {
 body.dark .btn-danger {
   border-color: rgba(248, 113, 113, 0.35);
 }
+
+.log-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.92rem;
+}
+
+.log-row:last-child {
+  border-bottom: none;
+}
+
+.log-score {
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  white-space: nowrap;
+}

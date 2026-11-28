@@ -235,6 +235,10 @@ document.getElementById("btn-show-result").addEventListener("click", () => {
     }
   });
 
+  const subj = quizData[currentSubjectId];
+  if (subj) {
+    recordTestAttempt(subj.id, subj.title, correctItems.length, sessionQuestions.length);
+  }
   renderResults(sessionQuestions.length, correctItems, wrongItems);
 });
 
@@ -322,6 +326,98 @@ function renderResults(total, correctItems, wrongItems) {
   section.scrollIntoView({ behavior: "smooth" });
 }
 
+
+// --- АНОНИМНАЯ СТАТИСТИКА ПРОХОЖДЕНИЙ ---
+const STATS_STORAGE_KEY = "formsquiz_stats_v1";
+
+function loadStats() {
+  try {
+    const raw = localStorage.getItem(STATS_STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {
+    console.warn("Ошибка чтения статистики:", e);
+  }
+  return { counts: {}, recent: [] };
+}
+
+function saveStats(stats) {
+  localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
+}
+
+function recordTestAttempt(subjectId, subjectTitle, correctCount, totalCount) {
+  const stats = loadStats();
+  stats.counts[subjectId] = (stats.counts[subjectId] || 0) + 1;
+
+  const now = new Date();
+  const timeStr = now.toLocaleString("ru-RU", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  stats.recent.unshift({
+    subjectId,
+    subjectTitle,
+    correct: correctCount,
+    total: totalCount,
+    percent: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0,
+    time: timeStr
+  });
+
+  if (stats.recent.length > 30) {
+    stats.recent = stats.recent.slice(0, 30);
+  }
+  saveStats(stats);
+}
+
+function renderAdminStats() {
+  const stats = loadStats();
+  const summaryEl = document.getElementById("admin-subject-stats");
+  const logsEl = document.getElementById("admin-recent-logs");
+  if (!summaryEl || !logsEl) return;
+
+  summaryEl.innerHTML = Object.values(quizData)
+    .map((subj) => {
+      const count = stats.counts[subj.id] || 0;
+      return `
+        <div class="stat-box">
+          <span>${escapeHtml(subj.title)}</span>
+          <strong>${count} раз</strong>
+        </div>
+      `;
+    })
+    .join("");
+
+  if (stats.recent.length === 0) {
+    logsEl.innerHTML = `<div class="muted">Пока нет ни одного завершённого прохождения.</div>`;
+    return;
+  }
+
+  logsEl.innerHTML = stats.recent
+    .map(
+      (item) => `
+      <div class="log-row">
+        <div>
+          <strong>${escapeHtml(item.subjectTitle)}</strong>
+          <div class="muted">Аноним • ${escapeHtml(item.time)}</div>
+        </div>
+        <div class="log-score">${item.correct} / ${item.total} (${item.percent}%)</div>
+      </div>
+    `
+    )
+    .join("");
+}
+
+const btnClearStats = document.getElementById("btn-clear-stats");
+if (btnClearStats) {
+  btnClearStats.addEventListener("click", () => {
+    if (!confirm("Очистить всю статистику прохождений?")) return;
+    localStorage.removeItem(STATS_STORAGE_KEY);
+    renderAdminStats();
+  });
+}
+
 // --- СКРЫТЫЙ РЕДАКТОР АВТОРА ---
 const editorSelect = document.getElementById("editor-subject-select");
 const apiKeyInput = document.getElementById("ai-api-key");
@@ -331,6 +427,7 @@ apiKeyInput.addEventListener("input", () => {
 });
 
 function renderEditor() {
+  renderAdminStats();
   editorSelect.innerHTML = "";
   Object.values(quizData).forEach((subj) => {
     const opt = document.createElement("option");
