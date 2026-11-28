@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Тесты — Выбор предмета</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" id="btn-home" title="На главную">
+        <span class="brand-dot"></span>
+        <span>Тесты</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-back-subjects" class="btn btn-secondary btn-sm hidden">← К выбору предмета</button>
+        <button id="btn-theme-toggle" class="icon-btn" title="Переключить тему">🌙</button>
+        <button id="btn-admin-unlock" class="icon-btn" title="Режим автора">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ЭКРАН 1: СТАРТОВЫЙ ВЫБОР ПРЕДМЕТА (как заходишь на сайт) -->
+    <section id="home-view">
+      <div class="card accent-card">
+        <div class="card-top-bar"></div>
+        <h1>Выбери предмет для теста</h1>
+        <p class="muted">Нажми на нужный предмет, чтобы сразу приступить к вопросам.</p>
+
+        <div class="subject-cards" id="subject-cards"></div>
+
+        <div class="settings-bar">
+          <label class="setting-item">
+            <input type="checkbox" id="opt-shuffle-q" checked />
+            <span>Перемешивать вопросы</span>
+          </label>
+          <label class="setting-item">
+            <input type="checkbox" id="opt-shuffle-o" />
+            <span>Перемешивать варианты</span>
+          </label>
+          <label class="setting-item limit-box">
+            <span>Лимит вопросов (0 = все):</span>
+            <input type="number" id="opt-limit" min="0" value="0" />
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 2: ПРОХОЖДЕНИЕ ТЕСТА -->
+    <section id="quiz-view" class="hidden">
+      <div class="card accent-card quiz-meta">
+        <div class="card-top-bar"></div>
+        <div class="meta-row">
+          <div>
+            <h2 id="quiz-title"></h2>
+            <p id="quiz-desc" class="muted"></p>
+          </div>
+          <div id="quiz-counter" class="badge"></div>
+        </div>
+        <div class="progress-wrap">
+          <div id="progress-bar" class="progress-bar"></div>
+        </div>
+      </div>
+
+      <form id="questions-container"></form>
+
+      <div id="submit-bar" class="submit-bar">
+        <button type="button" id="btn-show-result" class="btn btn-primary btn-lg">
+          Показать результат
+        </button>
+      </div>
+
+      <!-- БЛОК РЕЗУЛЬТАТОВ -->
+      <section id="results-section" class="hidden">
+        <div class="card result-summary">
+          <h2>Результат теста</h2>
+          <div class="stats-row" id="stats-row"></div>
+          <div class="result-actions">
+            <button type="button" id="btn-retry-errors" class="btn btn-primary hidden">
+              Повторить только ошибки
+            </button>
+            <button type="button" id="btn-restart-same" class="btn btn-secondary">
+              Пройти заново
+            </button>
+          </div>
+        </div>
+
+        <div id="wrong-answers-block" class="hidden">
+          <h3 class="section-label wrong-label">Неправильные ответы (нужно повторить)</h3>
+          <div id="wrong-list"></div>
+        </div>
+
+        <div id="correct-answers-block" class="hidden">
+          <h3 class="section-label correct-label">Правильные ответы</h3>
+          <div id="correct-list"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ЭКРАН 3: СКРЫТЫЙ РЕДАКТОР АВТОРА (открывается по паролю, без зашитых ключей) -->
+    <section id="editor-view" class="hidden">
+      <div class="card accent-card">
+        <div class="card-top-bar"></div>
+        <div class="meta-row">
+          <div>
+            <h2>Редактор тестов (режим автора)</h2>
+            <p class="muted">Добавляй или удаляй вопросы и скачай обновлённый <code>questions.js</code> для заливки на GitHub.</p>
+          </div>
+          <button type="button" id="btn-close-editor" class="btn btn-secondary">Закрыть редактор</button>
+        </div>
+
+        <div class="editor-top-controls">
+          <label>
+            Предмет:
+            <select id="editor-subject-select"></select>
+          </label>
+          <button type="button" id="btn-download-js" class="btn btn-primary">
+            Скачать questions.js
+          </button>
+          <button type="button" id="btn-reset-default" class="btn btn-secondary">
+            Сбросить изменения
+          </button>
+        </div>
+      </div>
+
+      <!-- Генерация через нейросеть (ключ вводится только вручную из localStorage, в коде его нет) -->
+      <div class="card">
+        <h3>Генерация вопросов через Gemini API</h3>
+        <p class="muted">Ключ хранится только в твоём браузере (localStorage) и никогда не попадает в файлы репозитория GitHub.</p>
+        <div class="ai-grid">
+          <label>
+            Твой API-ключ Gemini:
+            <input type="password" id="ai-api-key" placeholder="Вставь ключ вручную..." autocomplete="off" />
+          </label>
+          <label>
+            Количество вопросов:
+            <input type="number" id="ai-count" min="1" max="30" value="5" />
+          </label>
+        </div>
+        <label class="block-label">
+          Тема или текст конспекта:
+          <textarea id="ai-prompt" rows="3" placeholder="Например: Степени сравнения прилагательных в английском"></textarea>
+        </label>
+        <div class="ai-actions">
+          <button type="button" id="btn-ai-generate" class="btn btn-primary">Сгенерировать и добавить</button>
+          <span id="ai-status" class="muted"></span>
+        </div>
+      </div>
+
+      <!-- Ручное добавление -->
+      <div class="card">
+        <h3>Добавить вопрос вручную</h3>
+        <label class="block-label">
+          Текст вопроса:
+          <input type="text" id="new-q-text" placeholder="Введите текст вопроса..." />
+        </label>
+        <label class="block-label">
+          Варианты ответов (каждый с новой строки, минимум 2):
+          <textarea id="new-q-options" rows="4" placeholder="Вариант 1&#10;Вариант 2&#10;Вариант 3&#10;Вариант 4"></textarea>
+        </label>
+        <label class="block-label">
+          Номера правильных ответов через запятую (начиная с 1, например: <code>1</code>):
+          <input type="text" id="new-q-correct" placeholder="1" />
+        </label>
+        <button type="button" id="btn-add-question" class="btn btn-primary">Добавить вопрос</button>
+      </div>
+
+      <!-- Список вопросов -->
+      <div class="card">
+        <h3>Вопросы предмета (<span id="editor-q-count">0</span>)</h3>
+        <div id="editor-questions-list" class="editor-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
