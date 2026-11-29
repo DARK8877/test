@@ -16,13 +16,13 @@
       <div class="topbar-actions">
         <button id="btn-back-subjects" class="btn btn-secondary btn-sm hidden">← К выбору предмета</button>
         <button id="btn-theme-toggle" class="icon-btn" title="Переключить тему">🌙</button>
-        <button id="btn-admin-unlock" class="icon-btn" title="Режим автора">⚙️</button>
+        <button id="btn-admin-unlock" class="icon-btn" title="Админ-панель">⚙️</button>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- ЭКРАН 1: СТАРТОВЫЙ ВЫБОР ПРЕДМЕТА (как заходишь на сайт) -->
+    <!-- ЭКРАН 1: СТАРТОВЫЙ ВЫБОР ПРЕДМЕТА -->
     <section id="home-view">
       <div class="card accent-card">
         <div class="card-top-bar"></div>
@@ -99,96 +99,139 @@
       </section>
     </section>
 
-    <!-- ЭКРАН 3: СКРЫТЫЙ РЕДАКТОР АВТОРА (открывается по паролю, без зашитых ключей) -->
+    <!-- ЭКРАН 3: АДМИН-ПАНЕЛЬ (АНАЛИТИКА + РЕДАКТОР) -->
     <section id="editor-view" class="hidden">
       <div class="card accent-card">
         <div class="card-top-bar"></div>
         <div class="meta-row">
           <div>
-            <h2>Редактор тестов (режим автора)</h2>
-            <p class="muted">Добавляй или удаляй вопросы и скачай обновлённый <code>questions.js</code> для заливки на GitHub.</p>
+            <h2>Админ-панель</h2>
+            <p class="muted">Аналитика прохождений по каждому тесту и управление базой вопросов.</p>
           </div>
-          <button type="button" id="btn-close-editor" class="btn btn-secondary">Закрыть редактор</button>
+          <button type="button" id="btn-close-editor" class="btn btn-secondary">Закрыть</button>
         </div>
 
-        <div class="editor-top-controls">
-          <label>
-            Предмет:
-            <select id="editor-subject-select"></select>
-          </label>
-          <button type="button" id="btn-download-js" class="btn btn-primary">
-            Скачать questions.js
-          </button>
-          <button type="button" id="btn-reset-default" class="btn btn-secondary">
-            Сбросить изменения
-          </button>
+        <div class="admin-tabs">
+          <button type="button" class="admin-subtab active" data-subtab="admin-analytics-tab">📊 Аналитика по тестам</button>
+          <button type="button" class="admin-subtab" data-subtab="admin-questions-tab">✏️ Редактор вопросов</button>
         </div>
       </div>
 
-      <!-- Статистика анонимных прохождений (хранится локально в браузере) -->
-      <div class="card">
-        <div class="meta-row">
-          <div>
-            <h3>Статистика прохождений</h3>
-            <p class="muted">Анонимный журнал попыток в этом браузере (для кросс-девайс статистики можно подключить облачный счётчик).</p>
+      <!-- ПОДВКЛАДКА 1: АНАЛИТИКА ПО ВЫБРАННОМУ ТЕСТУ -->
+      <div id="admin-analytics-tab" class="admin-subpanel">
+        <div class="card">
+          <div class="meta-row" style="align-items: center; flex-wrap: wrap;">
+            <label style="min-width: 240px; flex: 1;">
+              Выбери тест для просмотра статистики:
+              <select id="analytics-subject-select"></select>
+            </label>
+            <div style="display: flex; gap: 8px; margin-top: 18px;">
+              <button type="button" id="btn-refresh-stats" class="btn btn-primary btn-sm">Обновить данные</button>
+              <button type="button" id="btn-clear-stats" class="btn btn-secondary btn-sm">Очистить статистику</button>
+            </div>
           </div>
-          <button type="button" id="btn-clear-stats" class="btn btn-secondary btn-sm">Очистить статистику</button>
+
+          <div class="stats-row" id="analytics-kpi-row"></div>
+          <div id="analytics-sync-status" class="muted" style="margin-top: 6px;"></div>
         </div>
-        <div class="stats-row" id="admin-subject-stats"></div>
-        <h4 style="margin: 14px 0 8px;">Недавние прохождения</h4>
-        <div id="admin-recent-logs" class="editor-list"></div>
+
+        <!-- Топ сложных вопросов (где чаще всего ошибаются) -->
+        <div class="card">
+          <h3>Где чаще всего ошибаются в этом тесте</h3>
+          <p class="muted">Рейтинг вопросов по количеству ошибок за все прохождения.</p>
+          <div id="analytics-hardest-list" class="editor-list"></div>
+        </div>
+
+        <!-- Недавние прохождения выбранного теста -->
+        <div class="card">
+          <h3>Последние прохождения этого теста</h3>
+          <div id="analytics-recent-list" class="editor-list"></div>
+        </div>
+
+        <!-- Подключение облачного сбора через Google Таблицу -->
+        <div class="card">
+          <h3>Облачный сбор данных (чтобы видеть попытки с телефона сестры)</h3>
+          <p class="muted">
+            Вставь URL веб-приложения из <code>google_apps_script.js</code> (или пропиши его в <code>config.js</code>, чтобы работал на всех устройствах).
+          </p>
+          <div class="ai-grid">
+            <label>
+              URL Google Apps Script Web App:
+              <input type="text" id="stats-endpoint-input" placeholder="https://script.google.com/macros/s/.../exec" />
+            </label>
+          </div>
+          <div class="ai-actions">
+            <button type="button" id="btn-save-endpoint" class="btn btn-primary btn-sm">Сохранить URL</button>
+          </div>
+        </div>
       </div>
 
-      <!-- Генерация через нейросеть (ключ вводится только вручную из localStorage, в коде его нет) -->
-      <div class="card">
-        <h3>Генерация вопросов через Gemini API</h3>
-        <p class="muted">Ключ хранится только в твоём браузере (localStorage) и никогда не попадает в файлы репозитория GitHub.</p>
-        <div class="ai-grid">
-          <label>
-            Твой API-ключ Gemini:
-            <input type="password" id="ai-api-key" placeholder="Вставь ключ вручную..." autocomplete="off" />
+      <!-- ПОДВКЛАДКА 2: РЕДАКТОР ВОПРОСОВ И ИИ -->
+      <div id="admin-questions-tab" class="admin-subpanel hidden">
+        <div class="card">
+          <div class="editor-top-controls">
+            <label>
+              Предмет:
+              <select id="editor-subject-select"></select>
+            </label>
+            <button type="button" id="btn-download-js" class="btn btn-primary">
+              Скачать questions.js
+            </button>
+            <button type="button" id="btn-reset-default" class="btn btn-secondary">
+              Сбросить правки
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Генерация вопросов через Gemini API</h3>
+          <p class="muted">Ключ хранится только локально в твоём браузере и не попадает на GitHub.</p>
+          <div class="ai-grid">
+            <label>
+              Твой API-ключ Gemini:
+              <input type="password" id="ai-api-key" placeholder="Вставь ключ вручную..." autocomplete="off" />
+            </label>
+            <label>
+              Количество вопросов:
+              <input type="number" id="ai-count" min="1" max="30" value="5" />
+            </label>
+          </div>
+          <label class="block-label">
+            Тема или текст конспекта:
+            <textarea id="ai-prompt" rows="3" placeholder="Например: Степени сравнения прилагательных в английском"></textarea>
           </label>
-          <label>
-            Количество вопросов:
-            <input type="number" id="ai-count" min="1" max="30" value="5" />
+          <div class="ai-actions">
+            <button type="button" id="btn-ai-generate" class="btn btn-primary">Сгенерировать и добавить</button>
+            <span id="ai-status" class="muted"></span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Добавить вопрос вручную</h3>
+          <label class="block-label">
+            Текст вопроса:
+            <input type="text" id="new-q-text" placeholder="Введите текст вопроса..." />
           </label>
+          <label class="block-label">
+            Варианты ответов (каждый с новой строки, минимум 2):
+            <textarea id="new-q-options" rows="4" placeholder="Вариант 1&#10;Вариант 2&#10;Вариант 3&#10;Вариант 4"></textarea>
+          </label>
+          <label class="block-label">
+            Номера правильных ответов через запятую (начиная с 1, например: <code>1</code>):
+            <input type="text" id="new-q-correct" placeholder="1" />
+          </label>
+          <button type="button" id="btn-add-question" class="btn btn-primary">Добавить вопрос</button>
         </div>
-        <label class="block-label">
-          Тема или текст конспекта:
-          <textarea id="ai-prompt" rows="3" placeholder="Например: Степени сравнения прилагательных в английском"></textarea>
-        </label>
-        <div class="ai-actions">
-          <button type="button" id="btn-ai-generate" class="btn btn-primary">Сгенерировать и добавить</button>
-          <span id="ai-status" class="muted"></span>
+
+        <div class="card">
+          <h3>Вопросы предмета (<span id="editor-q-count">0</span>)</h3>
+          <div id="editor-questions-list" class="editor-list"></div>
         </div>
-      </div>
-
-      <!-- Ручное добавление -->
-      <div class="card">
-        <h3>Добавить вопрос вручную</h3>
-        <label class="block-label">
-          Текст вопроса:
-          <input type="text" id="new-q-text" placeholder="Введите текст вопроса..." />
-        </label>
-        <label class="block-label">
-          Варианты ответов (каждый с новой строки, минимум 2):
-          <textarea id="new-q-options" rows="4" placeholder="Вариант 1&#10;Вариант 2&#10;Вариант 3&#10;Вариант 4"></textarea>
-        </label>
-        <label class="block-label">
-          Номера правильных ответов через запятую (начиная с 1, например: <code>1</code>):
-          <input type="text" id="new-q-correct" placeholder="1" />
-        </label>
-        <button type="button" id="btn-add-question" class="btn btn-primary">Добавить вопрос</button>
-      </div>
-
-      <!-- Список вопросов -->
-      <div class="card">
-        <h3>Вопросы предмета (<span id="editor-q-count">0</span>)</h3>
-        <div id="editor-questions-list" class="editor-list"></div>
       </div>
     </section>
   </main>
 
+  <script src="config.js"></script>
   <script src="questions.js"></script>
   <script src="app.js"></script>
 </body>

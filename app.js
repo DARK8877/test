@@ -1,14 +1,22 @@
 const STORAGE_KEY = "formsquiz_custom_data_v1";
 const API_KEY_STORAGE = "formsquiz_gemini_key_v1";
-// Простой PIN для защиты редактора от случайного нажатия сестрой (можешь поменять на свой)
+const STATS_STORAGE_KEY = "formsquiz_attempts_v2";
+const ENDPOINT_STORAGE_KEY = "formsquiz_stats_endpoint_v1";
 const AUTHOR_PIN = "2026";
+
+function getStatsEndpoint() {
+  const saved = (localStorage.getItem(ENDPOINT_STORAGE_KEY) || "").trim();
+  if (saved) return saved;
+  if (typeof DEFAULT_STATS_ENDPOINT === "string" && DEFAULT_STATS_ENDPOINT.trim()) {
+    return DEFAULT_STATS_ENDPOINT.trim();
+  }
+  return "";
+}
 
 function loadQuizData() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
+    if (raw) return JSON.parse(raw);
   } catch (e) {
     console.warn("Ошибка чтения localStorage:", e);
   }
@@ -44,7 +52,7 @@ function showScreen(screenName) {
   } else if (screenName === "editor") {
     editorView.classList.remove("hidden");
     btnBackSubjects.classList.remove("hidden");
-    renderEditor();
+    initAdminPanel();
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -52,9 +60,9 @@ function showScreen(screenName) {
 document.getElementById("btn-home").addEventListener("click", () => showScreen("home"));
 btnBackSubjects.addEventListener("click", () => showScreen("home"));
 
-// --- ВХОД В РЕДАКТОР АВТОРА ---
+// --- ВХОД В АДМИН-ПАНЕЛЬ ---
 document.getElementById("btn-admin-unlock").addEventListener("click", () => {
-  const pin = prompt("Введите код автора для доступа к редактору:");
+  const pin = prompt("Введите код автора для входа в админ-панель:");
   if (pin === null) return;
   if (pin.trim() === AUTHOR_PIN) {
     showScreen("editor");
@@ -64,6 +72,16 @@ document.getElementById("btn-admin-unlock").addEventListener("click", () => {
 });
 
 document.getElementById("btn-close-editor").addEventListener("click", () => showScreen("home"));
+
+// Переключение подвкладок в админке
+document.querySelectorAll(".admin-subtab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".admin-subtab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".admin-subpanel").forEach((p) => p.classList.add("hidden"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.subtab).classList.remove("hidden");
+  });
+});
 
 // --- ГЛАВНЫЙ ЭКРАН: КАРТОЧКИ ПРЕДМЕТОВ ---
 function renderHomeCards() {
@@ -113,12 +131,8 @@ function buildSessionQuestions(sourceQuestions, shuffleQ, shuffleO, limit) {
     };
   });
 
-  if (shuffleQ) {
-    list = shuffleArray(list);
-  }
-  if (limit > 0 && limit < list.length) {
-    list = list.slice(0, limit);
-  }
+  if (shuffleQ) list = shuffleArray(list);
+  if (limit > 0 && limit < list.length) list = list.slice(0, limit);
   return list;
 }
 
@@ -169,7 +183,7 @@ function startTestSession(customList = null) {
 }
 
 function cleanLeadingNumber(text) {
-  return text.replace(/^\d+\.\s*/, "");
+  return String(text).replace(/^\d+\.\s*/, "");
 }
 
 function escapeHtml(str) {
@@ -192,6 +206,56 @@ function updateProgress() {
 
   document.getElementById("quiz-counter").textContent = `Отвечено: ${answered} / ${total}`;
   document.getElementById("progress-bar").style.width = `${Math.round((answered / total) * 100)}%`;
+}
+
+// --- СБОР СТАТИСТИКИ (ЛОКАЛЬНО + ОБЛАЧНАЯ GOOGLE ТАБЛИЦА) ---
+function loadLocalAttempts() {
+  try {
+    const raw = localStorage.getItem(STATS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function saveLocalAttempt(attempt) {
+  const list = loadLocalAttempts();
+  list.unshift(attempt);
+  if (list.length > 200) list.length = 200;
+  localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(list));
+}
+
+async function recordTestAttempt(subjectId, subjectTitle, correctCount, totalCount, wrongItems) {
+  const percent = totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0;
+  const wrongQuestions = wrongItems.map((w) => w.question);
+
+  const attempt = {
+    timestamp: new Date().toISOString(),
+    subjectId,
+    subjectTitle,
+    correct: correctCount,
+    total: totalCount,
+    percent,
+    wrongQuestions
+  };
+
+  saveLocalAttempt(attempt);
+
+  const endpoint = getStatsEndpoint();
+  if (endpoint) {
+    try {
+      await fetch(endpoint, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(attempt)
+      });
+    } catch (err) {
+      console.warn("Не удалось отправить статистику в облако:", err);
+    }
+  }
 }
 
 // --- ПОДСЧЁТ И ВЫВОД РЕЗУЛЬТАТА ---
@@ -236,9 +300,10 @@ document.getElementById("btn-show-result").addEventListener("click", () => {
   });
 
   const subj = quizData[currentSubjectId];
-  if (subj) {
-    recordTestAttempt(subj.id, subj.title, correctItems.length, sessionQuestions.length);
+  if (subj && sessionQuestions.length > 0) {
+    recordTestAttempt(subj.id, subj.title, correctItems.length, sessionQuestions.length, wrongItems);
   }
+
   renderResults(sessionQuestions.length, correctItems, wrongItems);
 });
 
@@ -278,7 +343,6 @@ function renderResults(total, correctItems, wrongItems) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // Сначала — неправильные ответы
   const wrongBlock = document.getElementById("wrong-answers-block");
   const wrongList = document.getElementById("wrong-list");
   if (wrongItems.length > 0) {
@@ -301,7 +365,6 @@ function renderResults(total, correctItems, wrongItems) {
     wrongList.innerHTML = "";
   }
 
-  // В самом низу — правильные ответы
   const correctBlock = document.getElementById("correct-answers-block");
   const correctList = document.getElementById("correct-list");
   if (correctItems.length > 0) {
@@ -326,99 +389,190 @@ function renderResults(total, correctItems, wrongItems) {
   section.scrollIntoView({ behavior: "smooth" });
 }
 
+// --- АДМИН-ПАНЕЛЬ: АНАЛИТИКА И РЕДАКТОР ---
+let cachedAttempts = [];
 
-// --- АНОНИМНАЯ СТАТИСТИКА ПРОХОЖДЕНИЙ ---
-const STATS_STORAGE_KEY = "formsquiz_stats_v1";
-
-function loadStats() {
-  try {
-    const raw = localStorage.getItem(STATS_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch (e) {
-    console.warn("Ошибка чтения статистики:", e);
-  }
-  return { counts: {}, recent: [] };
-}
-
-function saveStats(stats) {
-  localStorage.setItem(STATS_STORAGE_KEY, JSON.stringify(stats));
-}
-
-function recordTestAttempt(subjectId, subjectTitle, correctCount, totalCount) {
-  const stats = loadStats();
-  stats.counts[subjectId] = (stats.counts[subjectId] || 0) + 1;
-
-  const now = new Date();
-  const timeStr = now.toLocaleString("ru-RU", {
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
+function initAdminPanel() {
+  const analyticsSelect = document.getElementById("analytics-subject-select");
+  analyticsSelect.innerHTML = "";
+  Object.values(quizData).forEach((subj) => {
+    const opt = document.createElement("option");
+    opt.value = subj.id;
+    opt.textContent = subj.title;
+    if (subj.id === currentSubjectId) opt.selected = true;
+    analyticsSelect.appendChild(opt);
   });
 
-  stats.recent.unshift({
-    subjectId,
-    subjectTitle,
-    correct: correctCount,
-    total: totalCount,
-    percent: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0,
-    time: timeStr
-  });
+  const endpointInput = document.getElementById("stats-endpoint-input");
+  endpointInput.value = getStatsEndpoint();
 
-  if (stats.recent.length > 30) {
-    stats.recent = stats.recent.slice(0, 30);
-  }
-  saveStats(stats);
+  renderEditor();
+  fetchAndRenderAnalytics();
 }
 
-function renderAdminStats() {
-  const stats = loadStats();
-  const summaryEl = document.getElementById("admin-subject-stats");
-  const logsEl = document.getElementById("admin-recent-logs");
-  if (!summaryEl || !logsEl) return;
+document.getElementById("analytics-subject-select").addEventListener("change", (e) => {
+  currentSubjectId = e.target.value;
+  renderAnalyticsForSelectedSubject();
+});
 
-  summaryEl.innerHTML = Object.values(quizData)
-    .map((subj) => {
-      const count = stats.counts[subj.id] || 0;
+document.getElementById("btn-refresh-stats").addEventListener("click", fetchAndRenderAnalytics);
+
+document.getElementById("btn-save-endpoint").addEventListener("click", () => {
+  const val = document.getElementById("stats-endpoint-input").value.trim();
+  localStorage.setItem(ENDPOINT_STORAGE_KEY, val);
+  fetchAndRenderAnalytics();
+});
+
+document.getElementById("btn-clear-stats").addEventListener("click", async () => {
+  if (!confirm("Очистить всю статистику прохождений?")) return;
+  localStorage.removeItem(STATS_STORAGE_KEY);
+  const endpoint = getStatsEndpoint();
+  if (endpoint) {
+    try {
+      await fetch(`${endpoint}?action=clear`);
+    } catch (e) {}
+  }
+  await fetchAndRenderAnalytics();
+});
+
+async function fetchAndRenderAnalytics() {
+  const statusEl = document.getElementById("analytics-sync-status");
+  const endpoint = getStatsEndpoint();
+
+  if (endpoint) {
+    statusEl.textContent = "Загружаю общую статистику из Google Таблицы...";
+    try {
+      const res = await fetch(`${endpoint}?action=stats`);
+      const data = await res.json();
+      if (data && data.ok && Array.isArray(data.attempts)) {
+        cachedAttempts = data.attempts.reverse(); // свежие сверху
+        statusEl.textContent = `Синхронизировано с Google Таблицей (всего записей по всем тестам: ${cachedAttempts.length}).`;
+        renderAnalyticsForSelectedSubject();
+        return;
+      }
+    } catch (err) {
+      statusEl.textContent = "Не удалось загрузить данные из Google Таблицы, показана локальная статистика браузера.";
+    }
+  } else {
+    statusEl.textContent = "Режим локальной статистики браузера (чтобы собирать данные со всех устройств, вставь URL Google Apps Script ниже).";
+  }
+
+  cachedAttempts = loadLocalAttempts();
+  renderAnalyticsForSelectedSubject();
+}
+
+function renderAnalyticsForSelectedSubject() {
+  const selectedId = document.getElementById("analytics-subject-select").value || currentSubjectId;
+  const attempts = cachedAttempts.filter((a) => a.subjectId === selectedId);
+
+  const kpiRow = document.getElementById("analytics-kpi-row");
+  const hardestList = document.getElementById("analytics-hardest-list");
+  const recentList = document.getElementById("analytics-recent-list");
+
+  const totalRuns = attempts.length;
+  if (totalRuns === 0) {
+    kpiRow.innerHTML = `
+      <div class="stat-box"><span>Прошли раз</span><strong>0</strong></div>
+      <div class="stat-box"><span>Средний балл (%)</span><strong>—</strong></div>
+      <div class="stat-box"><span>Среднее верных</span><strong>—</strong></div>
+    `;
+    hardestList.innerHTML = `<div class="muted">По этому тесту пока нет данных.</div>`;
+    recentList.innerHTML = `<div class="muted">Ещё никто не завершил этот тест.</div>`;
+    return;
+  }
+
+  const avgPercent = Math.round(
+    attempts.reduce((acc, a) => acc + Number(a.percent || 0), 0) / totalRuns
+  );
+  const avgCorrect = (
+    attempts.reduce((acc, a) => acc + Number(a.correct || 0), 0) / totalRuns
+  ).toFixed(1);
+  const avgTotal = Math.round(
+    attempts.reduce((acc, a) => acc + Number(a.total || 0), 0) / totalRuns
+  );
+
+  kpiRow.innerHTML = `
+    <div class="stat-box">
+      <span>Прошли раз</span>
+      <strong>${totalRuns}</strong>
+    </div>
+    <div class="stat-box ok">
+      <span>Средний балл</span>
+      <strong>${avgPercent}%</strong>
+    </div>
+    <div class="stat-box">
+      <span>Среднее верных</span>
+      <strong>${avgCorrect} / ${avgTotal}</strong>
+    </div>
+  `;
+
+  // Подсчёт самых частых ошибок по вопросам выбранного теста
+  const errorCounts = {};
+  attempts.forEach((a) => {
+    if (Array.isArray(a.wrongQuestions)) {
+      a.wrongQuestions.forEach((qText) => {
+        const cleanQ = cleanLeadingNumber(qText);
+        errorCounts[cleanQ] = (errorCounts[cleanQ] || 0) + 1;
+      });
+    }
+  });
+
+  const sortedErrors = Object.entries(errorCounts).sort((a, b) => b[1] - a[1]);
+
+  if (sortedErrors.length === 0) {
+    hardestList.innerHTML = `<div class="muted">Ошибок пока не зафиксировано — все ответы верные!</div>`;
+  } else {
+    hardestList.innerHTML = sortedErrors
+      .slice(0, 15)
+      .map(([qText, errCount]) => {
+        const errRate = Math.min(100, Math.round((errCount / totalRuns) * 100));
+        return `
+          <div class="hard-q-row">
+            <div class="hard-q-top">
+              <strong>${escapeHtml(qText)}</strong>
+              <span class="err-badge">Ошибок: ${errCount} (${errRate}%)</span>
+            </div>
+            <div class="err-bar-wrap">
+              <div class="err-bar-fill" style="width: ${errRate}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  // Журнал последних прохождений выбранного теста
+  recentList.innerHTML = attempts
+    .slice(0, 20)
+    .map((a) => {
+      let formattedTime = a.timestamp || "";
+      try {
+        const d = new Date(a.timestamp);
+        if (!isNaN(d.getTime())) {
+          formattedTime = d.toLocaleString("ru-RU", {
+            day: "2-digit",
+            month: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit"
+          });
+        }
+      } catch (e) {}
+
+      const wrongCount = Array.isArray(a.wrongQuestions) ? a.wrongQuestions.length : 0;
       return `
-        <div class="stat-box">
-          <span>${escapeHtml(subj.title)}</span>
-          <strong>${count} раз</strong>
+        <div class="log-row">
+          <div>
+            <strong>Анонимное прохождение</strong>
+            <div class="muted">${escapeHtml(formattedTime)} • Ошибок: ${wrongCount}</div>
+          </div>
+          <div class="log-score">${a.correct} / ${a.total} (${a.percent}%)</div>
         </div>
       `;
     })
     .join("");
-
-  if (stats.recent.length === 0) {
-    logsEl.innerHTML = `<div class="muted">Пока нет ни одного завершённого прохождения.</div>`;
-    return;
-  }
-
-  logsEl.innerHTML = stats.recent
-    .map(
-      (item) => `
-      <div class="log-row">
-        <div>
-          <strong>${escapeHtml(item.subjectTitle)}</strong>
-          <div class="muted">Аноним • ${escapeHtml(item.time)}</div>
-        </div>
-        <div class="log-score">${item.correct} / ${item.total} (${item.percent}%)</div>
-      </div>
-    `
-    )
-    .join("");
 }
 
-const btnClearStats = document.getElementById("btn-clear-stats");
-if (btnClearStats) {
-  btnClearStats.addEventListener("click", () => {
-    if (!confirm("Очистить всю статистику прохождений?")) return;
-    localStorage.removeItem(STATS_STORAGE_KEY);
-    renderAdminStats();
-  });
-}
-
-// --- СКРЫТЫЙ РЕДАКТОР АВТОРА ---
+// --- РЕДАКТОР ВОПРОСОВ ---
 const editorSelect = document.getElementById("editor-subject-select");
 const apiKeyInput = document.getElementById("ai-api-key");
 apiKeyInput.value = localStorage.getItem(API_KEY_STORAGE) || "";
@@ -427,7 +581,6 @@ apiKeyInput.addEventListener("input", () => {
 });
 
 function renderEditor() {
-  renderAdminStats();
   editorSelect.innerHTML = "";
   Object.values(quizData).forEach((subj) => {
     const opt = document.createElement("option");
@@ -579,7 +732,6 @@ document.getElementById("btn-ai-generate").addEventListener("click", async () =>
     statusEl.textContent = "Ошибка: " + err.message;
   }
 });
-
 
 // --- ПЕРЕКЛЮЧЕНИЕ ТЕМЫ (СВЕТЛАЯ / ТЁМНАЯ) ---
 const THEME_STORAGE = "formsquiz_theme_v1";
