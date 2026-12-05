@@ -136,6 +136,54 @@ function buildSessionQuestions(sourceQuestions, shuffleQ, shuffleO, limit) {
   return list;
 }
 
+function getQuestionEvaluation(qIndex) {
+  const item = sessionQuestions[qIndex];
+  const selected = Array.from(document.querySelectorAll(`[name="q_${qIndex}"]:checked`))
+    .map((el) => parseInt(el.value, 10))
+    .sort((a, b) => a - b);
+
+  const expected = item.options
+    .map((opt, idx) => (opt.isCorrect ? idx : -1))
+    .filter((idx) => idx !== -1)
+    .sort((a, b) => a - b);
+
+  const isRight =
+    selected.length > 0 &&
+    selected.length === expected.length &&
+    selected.every((val, i) => val === expected[i]);
+
+  const userText = selected.length
+    ? selected.map((idx) => item.options[idx].text).join(", ")
+    : "Нет ответа";
+
+  const rightText = expected.length
+    ? expected.map((idx) => item.options[idx].text).join(", ")
+    : "Ключ ответа не задан";
+
+  return { item, selected, expected, isRight, userText, rightText };
+}
+
+function updateInstantFeedback(qIndex) {
+  const feedbackEl = document.getElementById(`feedback_${qIndex}`);
+  if (!feedbackEl) return;
+
+  const { selected, isRight, rightText } = getQuestionEvaluation(qIndex);
+  if (selected.length === 0) {
+    feedbackEl.className = "instant-feedback hidden";
+    feedbackEl.innerHTML = "";
+    return;
+  }
+
+  feedbackEl.classList.remove("hidden");
+  if (isRight) {
+    feedbackEl.className = "instant-feedback is-correct";
+    feedbackEl.innerHTML = `<span>Правильно!</span>`;
+  } else {
+    feedbackEl.className = "instant-feedback is-wrong";
+    feedbackEl.innerHTML = `<span>Неправильно.</span> Правильный ответ: <strong>${escapeHtml(rightText)}</strong>`;
+  }
+}
+
 function startTestSession(customList = null) {
   const subj = quizData[currentSubjectId];
   if (!subj) return;
@@ -174,12 +222,19 @@ function startTestSession(customList = null) {
     card.innerHTML = `
       <div class="question-title">${qIndex + 1}. ${escapeHtml(cleanLeadingNumber(item.question))}</div>
       <div>${optionsHtml}</div>
+      <div id="feedback_${qIndex}" class="instant-feedback hidden"></div>
     `;
     container.appendChild(card);
   });
 
   updateProgress();
-  container.onchange = updateProgress;
+  container.onchange = (e) => {
+    updateProgress();
+    const match = e.target && e.target.name && e.target.name.match(/^q_(\d+)$/);
+    if (match) {
+      updateInstantFeedback(parseInt(match[1], 10));
+    }
+  };
 }
 
 function cleanLeadingNumber(text) {
@@ -264,26 +319,8 @@ document.getElementById("btn-show-result").addEventListener("click", () => {
   const correctItems = [];
 
   sessionQuestions.forEach((item, qIndex) => {
-    const selected = Array.from(document.querySelectorAll(`[name="q_${qIndex}"]:checked`))
-      .map((el) => parseInt(el.value, 10))
-      .sort((a, b) => a - b);
-
-    const expected = item.options
-      .map((opt, idx) => (opt.isCorrect ? idx : -1))
-      .filter((idx) => idx !== -1)
-      .sort((a, b) => a - b);
-
-    const isRight =
-      selected.length === expected.length &&
-      selected.every((val, i) => val === expected[i]);
-
-    const userText = selected.length
-      ? selected.map((idx) => item.options[idx].text).join(", ")
-      : "Нет ответа";
-
-    const rightText = expected.length
-      ? expected.map((idx) => item.options[idx].text).join(", ")
-      : "Ключ ответа не задан";
+    const { isRight, userText, rightText } = getQuestionEvaluation(qIndex);
+    updateInstantFeedback(qIndex);
 
     const record = {
       question: cleanLeadingNumber(item.question),
@@ -445,7 +482,7 @@ async function fetchAndRenderAnalytics() {
       const res = await fetch(`${endpoint}?action=stats`);
       const data = await res.json();
       if (data && data.ok && Array.isArray(data.attempts)) {
-        cachedAttempts = data.attempts.reverse(); // свежие сверху
+        cachedAttempts = data.attempts.reverse();
         statusEl.textContent = `Синхронизировано с Google Таблицей (всего записей по всем тестам: ${cachedAttempts.length}).`;
         renderAnalyticsForSelectedSubject();
         return;
@@ -506,7 +543,6 @@ function renderAnalyticsForSelectedSubject() {
     </div>
   `;
 
-  // Подсчёт самых частых ошибок по вопросам выбранного теста
   const errorCounts = {};
   attempts.forEach((a) => {
     if (Array.isArray(a.wrongQuestions)) {
@@ -541,7 +577,6 @@ function renderAnalyticsForSelectedSubject() {
       .join("");
   }
 
-  // Журнал последних прохождений выбранного теста
   recentList.innerHTML = attempts
     .slice(0, 20)
     .map((a) => {
@@ -632,7 +667,8 @@ document.getElementById("btn-add-question").addEventListener("click", () => {
   const qText = document.getElementById("new-q-text").value.trim();
   const options = document
     .getElementById("new-q-options")
-    .value.split("\n")
+    .value.split("
+")
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -662,7 +698,8 @@ document.getElementById("btn-add-question").addEventListener("click", () => {
 });
 
 document.getElementById("btn-download-js").addEventListener("click", () => {
-  const content = "const DEFAULT_QUIZ_DATA = " + JSON.stringify(quizData, null, 2) + ";\n";
+  const content = "const DEFAULT_QUIZ_DATA = " + JSON.stringify(quizData, null, 2) + ";
+";
   const blob = new Blob([content], { type: "application/javascript;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
