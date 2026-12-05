@@ -667,8 +667,7 @@ document.getElementById("btn-add-question").addEventListener("click", () => {
   const qText = document.getElementById("new-q-text").value.trim();
   const options = document
     .getElementById("new-q-options")
-    .value.split("
-")
+    .value.split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
 
@@ -698,8 +697,7 @@ document.getElementById("btn-add-question").addEventListener("click", () => {
 });
 
 document.getElementById("btn-download-js").addEventListener("click", () => {
-  const content = "const DEFAULT_QUIZ_DATA = " + JSON.stringify(quizData, null, 2) + ";
-";
+  const content = "const DEFAULT_QUIZ_DATA = " + JSON.stringify(quizData, null, 2) + ";\n";
   const blob = new Blob([content], { type: "application/javascript;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
